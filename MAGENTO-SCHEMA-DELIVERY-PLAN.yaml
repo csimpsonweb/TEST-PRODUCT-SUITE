@@ -1,0 +1,874 @@
+plan:
+  title: "Magento Enhanced Product Schema Integration - TEST-PRODUCT-SUITE v4.3.1"
+  version: "1.0"
+  created: "2025-11-03"
+  owner: "@project-orchestrator-180"
+
+  context:
+    problem_statement: |
+      Add regulatory, clinical, and compliance information (Magento product schema) to all 2,815 products
+      in the TEST-PRODUCT-SUITE v4.3.1 to enable comprehensive QA testing of Magento-specific product attributes.
+
+    scope_in:
+      - Add Magento product schema fields to products-data.js (all 2,815 products)
+      - Create collapsible "Magento Product Information" UI section in HTML
+      - Position new section ABOVE "Test Actions" section
+      - Implement responsive, accessible design with badges and icons
+      - Apply intelligent defaults based on existing product data (consultation_type, category, etc.)
+      - Group fields logically: Product Type, Regulatory, Clinical, Restrictions, Stock
+      - Add Priority 1 fields (required): product_type, medicine_classification, requires_prescription, minimum_age, stock_status
+      - Add Priority 2 fields (should-have): active_ingredient, strength, dosage_form, gender_restriction, tax_class_id
+      - Add Priority 3 fields (nice-to-have): pregnancy_category, atc_code, max_order_qty, controlled_drug_schedule, BMI constraints
+
+    scope_out:
+      - Backend Magento API integration (mock data only)
+      - Real-time stock synchronization
+      - Product image enhancements
+      - New test scenarios beyond Magento field display
+      - Changes to existing product core fields (sku, name, price, etc.)
+      - Search/filter functionality changes (maintain compatibility)
+
+    assumptions:
+      - Products with consultation_type='prescription' are POM (Prescription-Only Medicine)
+      - Products with consultation_type='general' are mix of POM/P (Pharmacy-only)
+      - Products with consultation_type='otc' are GSL (General Sales List)
+      - All prescription products require_prescription=true and minimum_age=18
+      - Weight loss products (Orlistat, Wegovy, etc.) require BMI checks
+      - Male-only products (Finasteride, Viagra, etc.) have gender_restriction='male'
+      - Female-only products (contraception, HRT) have gender_restriction='female'
+      - Active ingredients can be extracted from product names (first significant word)
+      - Default stock_status='in_stock' unless product name contains 'discontinued' or 'unavailable'
+      - Tax exempt applies to POM products, standard rate to P/GSL
+
+    constraints:
+      - File size: products-data.js is 2.6 MB / 79,044 lines (large file, performance critical)
+      - Alpine.js x-collapse plugin already available (no new dependencies)
+      - Must maintain backward compatibility with existing filters, search, and JavaScript
+      - Page load time must remain under 2 seconds
+      - All 4 product sections must receive identical UI treatment (General, Prescription, OTC, Edge Cases)
+      - No breaking changes to existing product data structure
+      - Nested 'magento' object to avoid namespace collisions
+
+    stakeholders:
+      - QA Engineers (primary users - need quick access to regulatory info)
+      - Magento Developers (data structure consumers)
+      - Compliance Team (validation of medicine classifications)
+      - Product Team (business rules validation)
+
+  quality_bars:
+    performance:
+      lcp_ms: 2000
+      tti_ms: 2500
+      budgets:
+        - "HTML file size: <500 KB"
+        - "JavaScript data file: <3 MB"
+        - "Collapsible sections: expand/collapse <100ms"
+
+    accessibility:
+      standard: "WCAG 2.1 AA"
+      targets:
+        - "All collapsible buttons have aria-labels"
+        - "Keyboard navigation works (Enter/Space to toggle)"
+        - "Screen reader announces section state (expanded/collapsed)"
+        - "Color contrast ratio >4.5:1 for all text"
+        - "Badge colors have non-color indicators (icons, text)"
+
+    data_quality:
+      requirements:
+        - "100% of products have Priority 1 fields (5 fields)"
+        - ">95% of products have Priority 2 fields (5 fields)"
+        - ">60% of products have Priority 3 fields (where applicable)"
+        - "Zero null values in medicine_classification for medicine products"
+        - "All POM products have requires_prescription=true"
+        - "All age-restricted products have minimum_age set"
+        - "Gender restrictions align with product type (finasteride=male, contraception=female)"
+
+    security:
+      requirements:
+        - "No sensitive patient data in mock products"
+        - "No real prescription IDs or NHS numbers"
+        - "Sanitized product descriptions (no HIPAA/GDPR violations)"
+
+    reliability:
+      slos:
+        - "Zero JavaScript errors on page load"
+        - "All 2,815 product dropdowns render correctly"
+        - "Collapsible sections work in Chrome, Firefox, Safari, Edge"
+        - "Mobile responsive breakpoints work (320px to 1920px)"
+
+  phases:
+    - name: "P1 - Schema Design & Mock Data"
+      goal: "Define enhanced Magento schema, create validation rules, and generate sample data for 10 representative products"
+      owner: "@agent-magento-expert"
+      duration_hours: "4-6"
+
+      tasks:
+        - id: "P1-T1"
+          title: "Define Magento Schema - Field Names, Types, Enums, Defaults"
+          owner: "@agent-magento-expert"
+          context: |
+            Create comprehensive schema definition document with exact field names, data types, allowed values (enums),
+            validation rules, and default values for all Priority 1, 2, and 3 fields.
+          steps:
+            - "Review Magento 2.x product attribute structure documentation"
+            - "Define exact field names (snake_case convention)"
+            - "Specify data types: string | number | boolean | enum | array | null"
+            - "Define enum values (e.g., medicine_classification: POM | P | GSL | null)"
+            - "Create validation rules (required fields, range constraints, conditional logic)"
+            - "Define intelligent default values based on consultation_type and category"
+            - "Document field interdependencies (e.g., POM → requires_prescription=true)"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/products-data.js (reference)"
+          artifacts:
+            - "MAGENTO-SCHEMA-DEFINITION.md (comprehensive field documentation)"
+            - "schema-validation-rules.json (machine-readable rules)"
+          acceptance_criteria:
+            - "All 15+ Magento fields documented with name, type, enum values, description, examples"
+            - "Validation rules cover required fields, ranges, conditional logic"
+            - "Default value mapping defined for each consultation_type (prescription, general, otc)"
+            - "Field interdependencies documented (e.g., controlled_drug_schedule → requires_prescription)"
+            - "Edge cases identified (products with no classification, age restrictions, BMI checks)"
+          estimate_hours: 2
+          dependencies: []
+          risk: "low"
+          rollback: "N/A (documentation phase)"
+
+        - id: "P1-T2"
+          title: "Create Mock Data for 10 Representative Products"
+          owner: "@agent-magento-expert"
+          context: |
+            Generate realistic Magento field data for 10 products covering all major categories and edge cases.
+            This serves as reference implementation and validation of schema design.
+          steps:
+            - "Select 10 diverse products: 3 prescription (Viagra, Finasteride, Orlistat), 3 general (consultations), 2 OTC, 2 edge cases"
+            - "For each product, populate all Priority 1, 2, and 3 fields based on schema definition"
+            - "Apply intelligent defaults (POM → requires_prescription=true, minimum_age=18)"
+            - "Extract active ingredients from product names"
+            - "Add realistic clinical data (strength, dosage_form, pack_size)"
+            - "Include edge cases: controlled drugs (CD schedules), BMI restrictions, pregnancy categories"
+            - "Validate data consistency (e.g., male products → gender_restriction='male')"
+          env:
+            repo: "local filesystem"
+            files:
+              - "MAGENTO-SCHEMA-DEFINITION.md (reference)"
+              - "products-data.js (source data)"
+          artifacts:
+            - "sample-products-with-magento-fields.js (10 enhanced products)"
+            - "data-validation-report.md (consistency checks)"
+          acceptance_criteria:
+            - "10 products have complete Magento data structure"
+            - "All Priority 1 fields populated (100%)"
+            - "All Priority 2 fields populated where applicable (>90%)"
+            - "Priority 3 fields populated for edge cases (BMI, pregnancy, controlled drugs)"
+            - "Data consistency validated: POM products have requires_prescription=true, correct age restrictions"
+            - "Active ingredients extracted correctly (Viagra → Sildenafil, Orlistat → Orlistat)"
+            - "Gender restrictions align with product type"
+          estimate_hours: 2
+          dependencies: ["P1-T1"]
+          risk: "low"
+          rollback: "N/A (sample data)"
+
+        - id: "P1-T3"
+          title: "Create Data Mapping Rules - consultation_type to Magento Fields"
+          owner: "@agent-magento-expert"
+          context: |
+            Define precise mapping rules for deriving Magento fields from existing product data.
+            This will be used in Phase 3 to populate all 2,815 products programmatically.
+          steps:
+            - "Create mapping table: consultation_type → medicine_classification, requires_prescription, minimum_age"
+            - "Define category-based defaults (e.g., 'Hair Loss' → gender_restriction='male')"
+            - "Create product name pattern matching rules for active ingredient extraction"
+            - "Define constraint-based logic (BMI > 28 → requires_bmi_check=true, bmi_minimum=28)"
+            - "Create special case rules (controlled drugs, pregnancy restrictions, max quantities)"
+            - "Document fallback defaults for missing/ambiguous data"
+          env:
+            repo: "local filesystem"
+          artifacts:
+            - "data-mapping-rules.md (human-readable rules)"
+            - "mapping-rules.json (machine-readable for scripting)"
+          acceptance_criteria:
+            - "Mapping rules cover all consultation_type values (prescription, general, otc)"
+            - "Pattern matching rules extract active ingredients with >90% accuracy on sample data"
+            - "Constraint-based logic documented (BMI, age, gender)"
+            - "Edge cases handled: products without classifications, multi-ingredient products"
+            - "Fallback defaults defined for all fields"
+            - "Rules validated against 10 sample products from P1-T2"
+          estimate_hours: 2
+          dependencies: ["P1-T1", "P1-T2"]
+          risk: "medium"
+          rollback: "N/A (documentation phase)"
+
+      dependencies: []
+      risks:
+        - severity: "medium"
+          description: "Intelligent defaults may be inaccurate for edge case products"
+          mitigation: "Manual review of edge case products; validation rules flag inconsistencies for human review"
+        - severity: "low"
+          description: "Schema changes during implementation require rework"
+          mitigation: "Early validation with stakeholders; locked schema after P1"
+
+      exit_criteria:
+        - "Schema definition document approved by @project-orchestrator-180"
+        - "10 sample products validated by QA (data consistency checks pass)"
+        - "Mapping rules tested against sample products (>90% accuracy)"
+        - "No blocking questions or ambiguities in schema"
+
+      deliverables:
+        - "MAGENTO-SCHEMA-DEFINITION.md"
+        - "schema-validation-rules.json"
+        - "sample-products-with-magento-fields.js"
+        - "data-mapping-rules.md"
+        - "mapping-rules.json"
+        - "data-validation-report.md"
+
+    - name: "P2 - UI/UX Design & HTML Implementation"
+      goal: "Create collapsible Magento Product Information section with responsive design, badges, icons, and position above Test Actions"
+      owner: "@agent-frontend-docs-writer"
+      duration_hours: "6-8"
+
+      tasks:
+        - id: "P2-T1"
+          title: "Design Collapsible Section Component - HTML/Tailwind/Alpine Structure"
+          owner: "@agent-frontend-docs-writer"
+          context: |
+            Design the collapsible section component using existing design patterns (gradient backgrounds,
+            Alpine.js x-collapse, Tailwind utility classes). Must match visual style of existing sections.
+          steps:
+            - "Create collapsible button with heading 'Magento Product Information'"
+            - "Add database/server icon (SVG) to heading for visual identity"
+            - "Implement expand/collapse toggle with Alpine.js x-data: magentoInfoExpanded"
+            - "Add chevron icon with rotation animation (rotate-180 when expanded)"
+            - "Use x-collapse for smooth expand/collapse animation"
+            - "Add aria-expanded, aria-label for accessibility"
+            - "Set default state: collapsed (magentoInfoExpanded = false)"
+            - "Match existing section styling: border-t, mt-6, pt-6"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+          artifacts:
+            - "magento-section-component.html (reusable component)"
+          acceptance_criteria:
+            - "Collapsible button has clear heading with icon"
+            - "Chevron rotates smoothly on expand/collapse"
+            - "x-collapse animation is smooth (<100ms)"
+            - "Default state is collapsed"
+            - "Aria-labels present for screen readers"
+            - "Visual style matches existing sections (Test Actions, Checkout Flow)"
+          estimate_hours: 1.5
+          dependencies: []
+          risk: "low"
+          rollback: "Remove component, no impact on existing functionality"
+
+        - id: "P2-T2"
+          title: "Design Information Architecture - Group Fields into Logical Categories"
+          owner: "@agent-frontend-docs-writer"
+          context: |
+            Organize 15+ Magento fields into 4-5 logical groups with visual hierarchy, color coding, and icons.
+            Each group should be scannable and clearly labeled.
+          steps:
+            - "Group 1: Product Type & Catalog (product_type, visibility, status) - Gray background"
+            - "Group 2: Regulatory Classification (medicine_classification, requires_prescription, controlled_drug_schedule) - Blue background"
+            - "Group 3: Clinical Information (active_ingredient, strength, dosage_form, pack_size, atc_code) - Purple background"
+            - "Group 4: Restrictions & Compliance (minimum_age, gender_restriction, pregnancy_category, BMI constraints) - Amber background"
+            - "Group 5: Stock & Inventory (stock_status, qty, max_order_qty, tax_class_id) - Green background"
+            - "Create responsive grid layout: 1 column mobile, 2 columns desktop (md:grid-cols-2)"
+            - "Add headings (h6) for each group"
+            - "Use rounded cards with padding for each group (p-4, rounded-lg)"
+          env:
+            repo: "local filesystem"
+          artifacts:
+            - "field-grouping-design.md (layout documentation)"
+            - "group-layout.html (HTML structure)"
+          acceptance_criteria:
+            - "Fields grouped into 4-5 logical categories"
+            - "Each group has distinct background color (subtle, accessible)"
+            - "Responsive grid works on mobile (1 col) and desktop (2 cols)"
+            - "Headings clearly identify each group purpose"
+            - "Visual hierarchy is scannable (most important info first)"
+          estimate_hours: 1.5
+          dependencies: ["P1-T1"]
+          risk: "low"
+          rollback: "Revert to flat list layout"
+
+        - id: "P2-T3"
+          title: "Design Badge System - Medicine Classification, Stock Status, Restrictions"
+          owner: "@agent-frontend-docs-writer"
+          context: |
+            Create color-coded badge components for quick visual scanning of critical attributes
+            (POM/P/GSL, stock status, restrictions). Badges must be accessible (contrast, icons).
+          steps:
+            - "Medicine classification badges: POM (purple), P (blue), GSL (green), with Rx/pill icons"
+            - "Stock status badges: in_stock (green), out_of_stock (red), on_backorder (amber), with icons"
+            - "Restriction badges: age (amber), gender (blue/pink), pregnancy (red), with warning icons"
+            - "Controlled drug badges: CD2/CD3/CD4/CD5 (red with shield icon)"
+            - "Use Tailwind badge pattern: inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+            - "Ensure 4.5:1 contrast ratio for all badge text/background combinations"
+            - "Add icons to badges for non-color identification"
+            - "Create reusable badge templates with x-if conditionals"
+          env:
+            repo: "local filesystem"
+          artifacts:
+            - "badge-components.html (reusable badge templates)"
+            - "badge-accessibility-report.md (contrast ratios)"
+          acceptance_criteria:
+            - "All badge colors meet WCAG 2.1 AA contrast requirements (>4.5:1)"
+            - "Badges include icons for non-color identification"
+            - "Badge templates use x-if for conditional rendering"
+            - "Visual design is consistent (rounded-full, consistent padding)"
+            - "Badges are scannable (distinct colors, clear labels)"
+          estimate_hours: 2
+          dependencies: ["P1-T1"]
+          risk: "low"
+          rollback: "Use plain text instead of badges"
+
+        - id: "P2-T4"
+          title: "Implement Magento Section in HTML - All 4 Product Categories"
+          owner: "@agent-frontend-docs-writer"
+          context: |
+            Insert the Magento Product Information section into the HTML template for all 4 product
+            sections (General, Prescription, OTC, Edge Cases). Position ABOVE the Test Actions section.
+          steps:
+            - "Locate all 4 instances of '<!-- Test Actions Section -->' in HTML (lines ~861, ~1130, ~1399, ~1668)"
+            - "Insert Magento section template BEFORE each Test Actions section"
+            - "Update Alpine.js x-data to include magentoInfoExpanded: false (default collapsed)"
+            - "Wire up all field bindings: x-text='product.magento.medicine_classification', etc."
+            - "Add conditional rendering: x-if for fields that may be null (controlled_drug_schedule, pregnancy_category)"
+            - "Implement badge components for classifications, stock, restrictions"
+            - "Add responsive grid layout for field groups"
+            - "Test expand/collapse functionality in browser"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+          artifacts:
+            - "TEST-PRODUCT-SUITE-v4.3.1.html (updated with Magento sections)"
+            - "html-diff.patch (changes made)"
+          tests:
+            unit: []
+            integration: []
+            e2e:
+              - "Open HTML in Chrome/Firefox/Safari"
+              - "Expand 5 product dropdowns across all 4 categories"
+              - "Verify Magento section appears above Test Actions"
+              - "Click to expand/collapse Magento section"
+              - "Verify smooth animation and correct data binding"
+          acceptance_criteria:
+            - "Magento section present in all 4 product category sections (General, Prescription, OTC, Edge Cases)"
+            - "Section positioned ABOVE Test Actions section (before line ~861, ~1130, ~1399, ~1668)"
+            - "Expand/collapse works smoothly with x-collapse animation"
+            - "All field bindings display product.magento.* data correctly"
+            - "Badges render with correct colors and icons"
+            - "Responsive layout works (1 col mobile, 2 cols desktop)"
+            - "Conditional fields (x-if) only render when data exists"
+            - "No JavaScript errors in browser console"
+          estimate_hours: 3
+          dependencies: ["P2-T1", "P2-T2", "P2-T3"]
+          risk: "medium"
+          rollback: "Revert HTML to previous version using git or backup file"
+
+      dependencies: ["P1"]
+      risks:
+        - severity: "medium"
+          description: "Alpine.js reactivity breaks with nested magento object"
+          mitigation: "Test early with sample data; use product.magento?.field syntax for safety"
+        - severity: "low"
+          description: "Responsive layout breaks on very small screens (<320px)"
+          mitigation: "Test on iPhone SE simulator; add min-width breakpoints if needed"
+
+      exit_criteria:
+        - "HTML renders correctly in Chrome, Firefox, Safari (visual QA)"
+        - "All 4 product sections have Magento section above Test Actions"
+        - "Expand/collapse works smoothly with no lag"
+        - "Accessibility audit passes (keyboard nav, screen reader, contrast)"
+        - "No JavaScript errors in browser console"
+        - "Responsive design works from 320px to 1920px"
+
+      deliverables:
+        - "TEST-PRODUCT-SUITE-v4.3.1.html (updated)"
+        - "magento-section-component.html (reference)"
+        - "badge-components.html (reference)"
+        - "field-grouping-design.md"
+        - "badge-accessibility-report.md"
+        - "html-diff.patch"
+
+    - name: "P3 - Data Population & Validation"
+      goal: "Add Magento fields to all 2,815 products using intelligent defaults, validate data consistency, and generate backup files"
+      owner: "@agent-magento-expert"
+      duration_hours: "8-10"
+
+      tasks:
+        - id: "P3-T1"
+          title: "Create Data Population Script - Apply Mapping Rules to All Products"
+          owner: "@agent-magento-expert"
+          context: |
+            Build a Node.js or Python script to programmatically add Magento fields to all 2,815 products
+            based on mapping rules from P1-T3. Script must be idempotent and reversible.
+          steps:
+            - "Create script: populate-magento-fields.js (Node.js) or populate-magento-fields.py (Python)"
+            - "Read products-data.js and parse into array"
+            - "For each product, create magento object with all fields"
+            - "Apply mapping rules: consultation_type → medicine_classification, requires_prescription, minimum_age"
+            - "Extract active ingredient using pattern matching (first significant word from product name)"
+            - "Set gender_restriction based on product category (Hair Loss → male, Contraception → female)"
+            - "Set BMI constraints for weight loss products (constraints.includes('BMI') → requires_bmi_check=true)"
+            - "Set stock_status='in_stock' as default (edge cases handled separately)"
+            - "Set tax_class_id: POM → 'exempt', P/GSL → 'standard_rate'"
+            - "Add validation: flag products with missing/inconsistent data"
+            - "Write updated products-data.js with formatting preserved"
+            - "Generate products-data.json backup"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/products-data.js"
+              - "mapping-rules.json (from P1-T3)"
+          artifacts:
+            - "populate-magento-fields.js (or .py)"
+            - "validation-warnings.txt (flagged products)"
+          tests:
+            unit:
+              - "Test mapping rules on 10 sample products from P1-T2"
+              - "Verify output matches expected Magento data structure"
+            integration:
+              - "Run script on full 2,815 products"
+              - "Verify file size increases by ~400-600 KB (Magento data)"
+              - "Verify no syntax errors in output JavaScript"
+          acceptance_criteria:
+            - "Script runs successfully on all 2,815 products"
+            - "All products have magento object with Priority 1 fields (100%)"
+            - ">95% of products have Priority 2 fields populated"
+            - "Mapping rules applied correctly (POM products have requires_prescription=true)"
+            - "Active ingredients extracted with >90% accuracy (manual review of 50 random products)"
+            - "Gender restrictions align with product categories"
+            - "Validation warnings generated for edge cases (manual review required)"
+            - "Output file is valid JavaScript (no syntax errors)"
+          estimate_hours: 4
+          dependencies: ["P1-T3", "P2"]
+          risk: "high"
+          rollback: "Restore original products-data.js from git or backup"
+
+        - id: "P3-T2"
+          title: "Manual Review & Correction - Edge Cases and High-Priority Products"
+          owner: "@agent-magento-expert"
+          context: |
+            Manually review and correct Magento data for edge cases flagged by validation script and
+            high-priority P0 products. Ensure data accuracy for critical test products.
+          steps:
+            - "Review validation-warnings.txt for flagged products"
+            - "Manually inspect all P0 priority products (highest test priority)"
+            - "Correct inaccurate active ingredient extractions"
+            - "Add controlled_drug_schedule for relevant products (CD2, CD3, CD4, CD5)"
+            - "Set pregnancy_category for relevant products (contraindicated, caution)"
+            - "Add max_order_qty for restricted products (opioids, controlled drugs)"
+            - "Verify gender restrictions for all gender-specific products"
+            - "Update products-data.js with corrections"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/products-data.js"
+              - "validation-warnings.txt"
+          artifacts:
+            - "manual-corrections-log.md (list of corrections made)"
+          acceptance_criteria:
+            - "All validation warnings addressed (corrected or marked acceptable)"
+            - "All P0 priority products manually reviewed (>100 products)"
+            - "Controlled drug schedules accurate for opioids and restricted drugs"
+            - "Pregnancy categories accurate for contraindicated drugs"
+            - "Gender restrictions accurate for all gender-specific products"
+            - "Corrections logged for traceability"
+          estimate_hours: 3
+          dependencies: ["P3-T1"]
+          risk: "medium"
+          rollback: "Revert to pre-manual-correction version using git diff"
+
+        - id: "P3-T3"
+          title: "Data Validation & Consistency Checks - Automated Testing"
+          owner: "@agent-magento-expert"
+          context: |
+            Run automated validation checks to ensure data consistency, completeness, and accuracy across
+            all 2,815 products. Generate comprehensive validation report.
+          steps:
+            - "Create validation script: validate-magento-data.js"
+            - "Check 1: All products have magento object"
+            - "Check 2: All Priority 1 fields present (product_type, medicine_classification, requires_prescription, minimum_age, stock_status)"
+            - "Check 3: Data consistency - POM products have requires_prescription=true"
+            - "Check 4: Age restrictions - all age-restricted products have minimum_age set"
+            - "Check 5: Gender restrictions - gender-specific products have gender_restriction set"
+            - "Check 6: Controlled drugs - products with controlled_drug_schedule have requires_prescription=true"
+            - "Check 7: Tax class - POM products have tax_class_id='exempt'"
+            - "Check 8: Enum values - all enum fields have valid values (no typos)"
+            - "Generate validation report with pass/fail counts, error details"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/products-data.js"
+              - "schema-validation-rules.json (from P1-T1)"
+          artifacts:
+            - "validate-magento-data.js"
+            - "validation-report.md (comprehensive results)"
+          tests:
+            unit:
+              - "Run validation on 10 sample products from P1-T2 (expect 100% pass)"
+              - "Run validation on full 2,815 products"
+          acceptance_criteria:
+            - "100% of products have magento object"
+            - "100% of products pass Priority 1 field checks"
+            - ">98% of products pass data consistency checks"
+            - "All enum fields have valid values (no typos or invalid entries)"
+            - "Validation report generated with detailed error descriptions"
+            - "Fewer than 20 errors requiring manual fix"
+          estimate_hours: 2
+          dependencies: ["P3-T2"]
+          risk: "low"
+          rollback: "N/A (validation only, no data changes)"
+
+        - id: "P3-T4"
+          title: "Generate Backup Files - JSON Export and Git Commit"
+          owner: "@agent-magento-expert"
+          context: |
+            Create backup files (products-data.json) and commit changes to version control with clear
+            commit message documenting the enhancement.
+          steps:
+            - "Export products-data.js to products-data.json (formatted, pretty-printed)"
+            - "Verify JSON file is valid and parseable"
+            - "Create git diff comparing old vs new products-data.js"
+            - "Commit changes with message: 'feat: Add Magento product schema to all 2,815 products'"
+            - "Tag commit: v4.3.1-magento-schema"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/"
+          artifacts:
+            - "products-data.json (backup)"
+            - "data-enhancement-diff.patch (git diff)"
+          acceptance_criteria:
+            - "products-data.json is valid JSON and matches products-data.js"
+            - "Git commit created with descriptive message"
+            - "Git tag created for version tracking"
+            - "Diff file shows clear additions (magento object in all products)"
+          estimate_hours: 1
+          dependencies: ["P3-T3"]
+          risk: "low"
+          rollback: "git revert to previous commit"
+
+      dependencies: ["P1", "P2"]
+      risks:
+        - severity: "high"
+          description: "Automated script corrupts products-data.js (syntax errors, data loss)"
+          mitigation: "Test script on 10 sample products first; create backup before running on full dataset; validate output with JSON linter"
+        - severity: "medium"
+          description: "Intelligent defaults are inaccurate for >10% of products"
+          mitigation: "Manual review of P0 products and validation warnings; accept 5-10% manual correction rate"
+        - severity: "low"
+          description: "File size grows too large (>4 MB) impacting performance"
+          mitigation: "Monitor file size; implement lazy loading or pagination if needed"
+
+      exit_criteria:
+        - "All 2,815 products have magento object with complete data"
+        - "Validation report shows >98% data consistency pass rate"
+        - "Manual review of edge cases completed"
+        - "Backup files created (products-data.json)"
+        - "Git commit created with tag"
+        - "No syntax errors in products-data.js"
+
+      deliverables:
+        - "products-data.js (enhanced with Magento fields)"
+        - "products-data.json (backup)"
+        - "populate-magento-fields.js (script)"
+        - "validate-magento-data.js (validation script)"
+        - "validation-report.md"
+        - "manual-corrections-log.md"
+        - "validation-warnings.txt"
+        - "data-enhancement-diff.patch"
+
+    - name: "P4 - Testing & Quality Assurance"
+      goal: "Validate functionality, data accuracy, performance, and accessibility; generate comprehensive QA report"
+      owner: "@agent-validation-truth-auditor-180"
+      duration_hours: "2-3"
+
+      tasks:
+        - id: "P4-T1"
+          title: "Functional Testing - Collapsible Sections, Data Display, Responsiveness"
+          owner: "@agent-validation-truth-auditor-180"
+          context: |
+            Test all functional requirements: collapsible sections work, data displays correctly,
+            responsive design functions on mobile/desktop, no JavaScript errors.
+          steps:
+            - "Open TEST-PRODUCT-SUITE-v4.3.1.html in Chrome, Firefox, Safari, Edge"
+            - "Test 20 random products across all 4 categories (General, Prescription, OTC, Edge Cases)"
+            - "For each product:"
+            - "  - Expand product dropdown"
+            - "  - Verify Magento section appears ABOVE Test Actions section"
+            - "  - Click to expand Magento section"
+            - "  - Verify smooth animation (<100ms)"
+            - "  - Check all field groups render correctly (Product Type, Regulatory, Clinical, Restrictions, Stock)"
+            - "  - Verify badges display with correct colors and icons"
+            - "  - Collapse Magento section, verify animation"
+            - "Test responsive design: resize browser from 320px to 1920px"
+            - "Verify 1 column layout on mobile, 2 column layout on desktop"
+            - "Test keyboard navigation: Tab to button, Enter/Space to toggle"
+            - "Check browser console for JavaScript errors"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+            browsers: ["Chrome", "Firefox", "Safari", "Edge"]
+            devices: ["Desktop 1920x1080", "Tablet 768x1024", "Mobile 375x667", "Mobile 320x568"]
+          artifacts:
+            - "functional-test-report.md (detailed results)"
+            - "screenshots/*.png (visual evidence)"
+          acceptance_criteria:
+            - "All 20 tested products expand/collapse smoothly"
+            - "Magento section positioned above Test Actions in 100% of products"
+            - "All field groups render correctly with proper spacing and colors"
+            - "Badges display with correct colors and icons"
+            - "Responsive layout works: 1 col mobile, 2 cols desktop"
+            - "Keyboard navigation works (Enter/Space to toggle)"
+            - "Zero JavaScript errors in any browser"
+            - "Animations are smooth (<100ms) in all browsers"
+          estimate_hours: 1.5
+          dependencies: ["P3"]
+          risk: "low"
+          rollback: "N/A (testing phase)"
+
+        - id: "P4-T2"
+          title: "Data Accuracy Spot Checks - 50 Random Products"
+          owner: "@agent-validation-truth-auditor-180"
+          context: |
+            Manually verify data accuracy for 50 random products across all categories. Check that
+            Magento fields are populated correctly and match product characteristics.
+          steps:
+            - "Select 50 random products: 15 prescription, 15 general, 10 OTC, 10 edge cases"
+            - "For each product, verify:"
+            - "  - medicine_classification matches consultation_type (prescription → POM, general → POM/P, otc → GSL)"
+            - "  - requires_prescription aligns with medicine_classification (POM → true)"
+            - "  - minimum_age matches constraints (Age 18+ → minimum_age=18)"
+            - "  - gender_restriction matches product type (Hair Loss → male, Contraception → female)"
+            - "  - active_ingredient is accurate (compare to product name)"
+            - "  - stock_status is realistic (default in_stock unless edge case)"
+            - "  - tax_class_id is correct (POM → exempt, P/GSL → standard_rate)"
+            - "  - BMI constraints match product (Weight Loss → bmi_minimum=28)"
+            - "Document any inaccuracies found"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+              - "products-data.js"
+          artifacts:
+            - "data-accuracy-report.md (spot check results)"
+            - "data-errors.txt (inaccuracies found)"
+          acceptance_criteria:
+            - "50 products manually reviewed"
+            - ">90% data accuracy (fewer than 5 errors in 50 products)"
+            - "All critical fields accurate (medicine_classification, requires_prescription, minimum_age)"
+            - "Any errors documented with product SKU and field name"
+            - "Errors fed back to @agent-magento-expert for correction if severity is high"
+          estimate_hours: 1
+          dependencies: ["P3"]
+          risk: "low"
+          rollback: "N/A (testing phase)"
+
+        - id: "P4-T3"
+          title: "Performance Testing - Page Load, Memory, Rendering"
+          owner: "@agent-validation-truth-auditor-180"
+          context: |
+            Measure page load time, memory usage, and rendering performance. Ensure page load remains
+            under 2 seconds and no performance degradation from Magento schema addition.
+          steps:
+            - "Use Chrome DevTools Performance tab to measure page load time"
+            - "Test with all Magento sections collapsed (default state)"
+            - "Test with all Magento sections expanded (worst case)"
+            - "Measure metrics: LCP (Largest Contentful Paint), TBT (Total Blocking Time), CLS (Cumulative Layout Shift)"
+            - "Check memory usage before/after expanding 50 product sections"
+            - "Test scroll performance with all sections expanded"
+            - "Verify no memory leaks (expand/collapse 20 times, check memory profile)"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+            tools: ["Chrome DevTools", "Lighthouse"]
+          artifacts:
+            - "performance-report.md (metrics and analysis)"
+            - "lighthouse-report.json"
+          acceptance_criteria:
+            - "Page load time <2 seconds (LCP <2000ms)"
+            - "No significant performance degradation vs. previous version (<10% slower)"
+            - "TBT <200ms (page remains responsive)"
+            - "CLS <0.1 (no layout shifts)"
+            - "Memory usage stable (no leaks after 20 expand/collapse cycles)"
+            - "Smooth scrolling with all sections expanded (>60 fps)"
+          estimate_hours: 1
+          dependencies: ["P3"]
+          risk: "low"
+          rollback: "N/A (testing phase)"
+
+        - id: "P4-T4"
+          title: "Accessibility Audit - WCAG 2.1 AA Compliance"
+          owner: "@agent-validation-truth-auditor-180"
+          context: |
+            Audit Magento section for WCAG 2.1 AA compliance: keyboard navigation, screen reader support,
+            color contrast, aria labels, focus management.
+          steps:
+            - "Run axe DevTools accessibility scanner on page"
+            - "Test keyboard navigation: Tab to collapsible button, Enter/Space to toggle"
+            - "Test screen reader (VoiceOver/NVDA): verify section state announced (expanded/collapsed)"
+            - "Verify all interactive elements have aria-labels or aria-labelledby"
+            - "Check color contrast ratios for all badges and text (>4.5:1 for normal text)"
+            - "Test focus indicators: visible focus ring on interactive elements"
+            - "Verify headings hierarchy (h5 for section, h6 for groups)"
+            - "Test with keyboard only (no mouse) to complete full workflow"
+          env:
+            repo: "local filesystem"
+            files:
+              - "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/TEST-PRODUCT-SUITE-v4.3.1.html"
+            tools: ["axe DevTools", "WAVE", "VoiceOver", "NVDA"]
+          artifacts:
+            - "accessibility-audit-report.md (WCAG compliance)"
+            - "axe-results.json"
+          acceptance_criteria:
+            - "Zero critical accessibility violations (axe DevTools)"
+            - "All interactive elements keyboard accessible"
+            - "Screen reader announces section state correctly"
+            - "All badges meet 4.5:1 contrast ratio (or have non-color indicators)"
+            - "Focus indicators visible and clear"
+            - "Heading hierarchy is logical (no skipped levels)"
+            - "Full workflow completable with keyboard only"
+          estimate_hours: 1
+          dependencies: ["P3"]
+          risk: "low"
+          rollback: "N/A (testing phase)"
+
+      dependencies: ["P3"]
+      risks:
+        - severity: "low"
+          description: "Performance degradation discovered late (>2s page load)"
+          mitigation: "If performance issue found, implement lazy rendering or pagination; defer fix to Phase 5 if minor"
+        - severity: "low"
+          description: "Accessibility violations require HTML changes"
+          mitigation: "Minor fixes can be made in-phase; major violations escalate to @agent-frontend-docs-writer"
+
+      exit_criteria:
+        - "Functional testing passes on all 4 browsers (Chrome, Firefox, Safari, Edge)"
+        - "Data accuracy >90% (fewer than 5 errors in 50 spot checks)"
+        - "Performance metrics meet targets (LCP <2000ms, TBT <200ms, CLS <0.1)"
+        - "Accessibility audit passes WCAG 2.1 AA (zero critical violations)"
+        - "QA report approved by @project-orchestrator-180"
+
+      deliverables:
+        - "functional-test-report.md"
+        - "data-accuracy-report.md"
+        - "performance-report.md"
+        - "accessibility-audit-report.md"
+        - "screenshots/*.png"
+        - "lighthouse-report.json"
+        - "axe-results.json"
+        - "FINAL-QA-REPORT.md (comprehensive summary)"
+
+  cross_cutting:
+    comms_cadence: "Daily brief after each phase completion; escalation for blockers within 2 hours"
+    evidence_repo: "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/"
+    decision_log: []
+
+  handoffs:
+    p1_to_p2:
+      from_agent: "@agent-magento-expert"
+      to_agent: "@agent-frontend-docs-writer"
+      package:
+        - "MAGENTO-SCHEMA-DEFINITION.md (field names, types, descriptions)"
+        - "sample-products-with-magento-fields.js (reference implementation)"
+        - "schema-validation-rules.json (validation logic)"
+      ask: |
+        Design and implement collapsible Magento Product Information section in HTML with:
+        - All fields from schema definition grouped logically
+        - Badges for classifications, stock status, restrictions
+        - Responsive layout (1 col mobile, 2 cols desktop)
+        - Position ABOVE Test Actions section
+        - Alpine.js x-collapse for smooth animation
+        - WCAG 2.1 AA compliant (contrast, aria-labels, keyboard nav)
+      acceptance: |
+        HTML section renders correctly with sample data, all badges display, responsive layout works,
+        accessibility audit passes, no JavaScript errors.
+
+    p2_to_p3:
+      from_agent: "@agent-frontend-docs-writer"
+      to_agent: "@agent-magento-expert"
+      package:
+        - "TEST-PRODUCT-SUITE-v4.3.1.html (updated with Magento section UI)"
+        - "field-grouping-design.md (which fields to populate)"
+        - "badge-components.html (required data bindings)"
+      ask: |
+        Populate Magento fields for all 2,815 products using intelligent defaults and mapping rules:
+        - All fields from schema definition (Priority 1, 2, 3)
+        - Apply mapping rules: consultation_type → medicine_classification, etc.
+        - Extract active ingredients from product names
+        - Set gender restrictions, age restrictions, BMI constraints
+        - Validate data consistency (POM → requires_prescription=true)
+        - Generate backup files and validation report
+      acceptance: |
+        All 2,815 products have magento object, validation report shows >98% consistency,
+        spot checks confirm >90% accuracy, backup files created.
+
+    p3_to_p4:
+      from_agent: "@agent-magento-expert"
+      to_agent: "@agent-validation-truth-auditor-180"
+      package:
+        - "products-data.js (enhanced with Magento fields)"
+        - "TEST-PRODUCT-SUITE-v4.3.1.html (complete implementation)"
+        - "validation-report.md (automated checks)"
+        - "manual-corrections-log.md (edge case fixes)"
+      ask: |
+        Validate complete implementation against acceptance criteria:
+        - Functional testing: collapsible sections work, data displays correctly, responsive design
+        - Data accuracy: spot check 50 random products for correct Magento field values
+        - Performance: page load <2s, LCP <2000ms, no memory leaks
+        - Accessibility: WCAG 2.1 AA compliance, keyboard nav, screen reader support
+        - Generate comprehensive QA report with pass/fail and evidence
+      acceptance: |
+        All tests pass, performance meets targets, accessibility audit passes, data accuracy >90%,
+        QA report approved by @project-orchestrator-180.
+
+  final_report_template: |
+    # Magento Enhanced Product Schema Integration - Final Report
+
+    ## Executive Summary
+    - **Scope**: Added Magento product schema (15+ fields) to all 2,815 products in TEST-PRODUCT-SUITE v4.3.1
+    - **Outcome**: [Success/Partial Success/Blocked]
+    - **Timeline**: [Actual hours vs. estimated 20-27 hours]
+    - **Quality**: [Performance metrics, accessibility compliance, data accuracy %]
+
+    ## What Changed
+    - Added collapsible "Magento Product Information" section to HTML (positioned above Test Actions)
+    - Populated magento object in products-data.js with Priority 1, 2, 3 fields
+    - Implemented badge system for medicine classifications, stock status, restrictions
+    - Created responsive grid layout with field grouping (Product Type, Regulatory, Clinical, Restrictions, Stock)
+
+    ## Evidence
+    - Functional testing: [Link to functional-test-report.md]
+    - Data accuracy: [Link to data-accuracy-report.md]
+    - Performance: [Link to performance-report.md, LCP/TBT/CLS metrics]
+    - Accessibility: [Link to accessibility-audit-report.md, WCAG compliance]
+    - Validation: [Link to validation-report.md, consistency checks]
+
+    ## Residual Risks
+    - [List any open issues, edge cases, or technical debt]
+    - [Recommended follow-up work]
+
+    ## Metrics Deltas
+    - File size: products-data.js increased from 2.6 MB to [X.X MB] (+XX%)
+    - Page load time: [before] → [after] (target <2s)
+    - Data coverage: Priority 1 (100%), Priority 2 (XX%), Priority 3 (XX%)
+
+    ## Sign-Off
+    - Schema Design: @agent-magento-expert [Approved/Pending]
+    - UI Implementation: @agent-frontend-docs-writer [Approved/Pending]
+    - QA Validation: @agent-validation-truth-auditor-180 [Approved/Pending]
+    - Project Orchestrator: @project-orchestrator-180 [Approved/Pending]
+
+metadata:
+  created_by: "@project-orchestrator-180"
+  created_at: "2025-11-03T00:00:00Z"
+  version: "1.0"
+  status: "ACTIVE"
+  next_review: "After P1 completion"

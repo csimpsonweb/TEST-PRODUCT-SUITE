@@ -1,0 +1,82 @@
+{
+  "id": "P1-T1",
+  "phase": "P1 - Schema Design & Mock Data",
+  "title": "Define Magento Schema - Field Names, Types, Enums, Defaults",
+  "owner": "@agent-magento-expert",
+  "status": "pending",
+  "priority": "P0",
+  "context": "Create comprehensive schema definition document with exact field names, data types, allowed values (enums), validation rules, and default values for all Priority 1, 2, and 3 fields. This is the foundation for UI design and data population.",
+  "business_value": "Establishes single source of truth for Magento fields, preventing inconsistencies and rework in later phases.",
+  "steps": [
+    "Review Magento 2.x product attribute structure documentation",
+    "Define exact field names (snake_case convention: product_type, medicine_classification, etc.)",
+    "Specify data types: string | number | boolean | enum | array | null",
+    "Define enum values (e.g., medicine_classification: 'POM' | 'P' | 'GSL' | null)",
+    "Create validation rules (required fields, range constraints, conditional logic)",
+    "Define intelligent default values based on consultation_type and category",
+    "Document field interdependencies (e.g., POM → requires_prescription=true)",
+    "Create examples for each field with realistic values"
+  ],
+  "env": {
+    "repo": "local filesystem",
+    "branch": "N/A",
+    "files": [
+      "/Users/carlsimpson/Documents/ukmeds-m2/frontend/docs/test-suite-v4.3.1/products-data.js (reference)"
+    ],
+    "services": [],
+    "secrets": "N/A"
+  },
+  "inputs": [
+    "User requirements (Priority 1, 2, 3 fields)",
+    "Existing products-data.js structure",
+    "Magento 2.x documentation"
+  ],
+  "outputs": [
+    "MAGENTO-SCHEMA-DEFINITION.md (comprehensive field documentation)",
+    "schema-validation-rules.json (machine-readable rules for automation)"
+  ],
+  "artifacts": [
+    "MAGENTO-SCHEMA-DEFINITION.md",
+    "schema-validation-rules.json"
+  ],
+  "tests": {
+    "unit": [],
+    "integration": [],
+    "e2e": [],
+    "manual": [
+      "Review schema with @project-orchestrator-180 for completeness",
+      "Verify all Priority 1, 2, 3 fields documented",
+      "Confirm enum values match Magento standards"
+    ]
+  },
+  "acceptance_criteria": [
+    "All 15+ Magento fields documented with: name, type, enum values, description, examples",
+    "Validation rules cover required fields, ranges, conditional logic",
+    "Default value mapping defined for each consultation_type (prescription, general, otc)",
+    "Field interdependencies documented (e.g., controlled_drug_schedule → requires_prescription)",
+    "Edge cases identified (products with no classification, age restrictions, BMI checks)",
+    "Schema approved by @project-orchestrator-180"
+  ],
+  "definition_of_done": [
+    "Schema document is comprehensive and unambiguous",
+    "All fields have clear definitions with examples",
+    "Validation rules are testable and automatable",
+    "No blocking questions remain",
+    "@project-orchestrator-180 approval received"
+  ],
+  "estimate_hours": 2,
+  "actual_hours": null,
+  "dependencies": [],
+  "blockers": [],
+  "risk": "low",
+  "risk_description": "Schema changes during implementation require rework",
+  "mitigation": "Early validation with stakeholders; locked schema after P1",
+  "rollback": "N/A (documentation phase)",
+  "tags": ["schema", "documentation", "foundation"],
+  "links": [
+    "https://docs.magento.com/user-guide/catalog/product-attributes.html"
+  ],
+  "notes": "This is the most critical task - get it right to avoid rework. Focus on clarity and completeness.",
+  "created_at": "2025-11-03T00:00:00Z",
+  "updated_at": "2025-11-03T00:00:00Z"
+}
